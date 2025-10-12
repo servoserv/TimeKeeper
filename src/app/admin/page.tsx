@@ -19,8 +19,9 @@ export default function AdminPage() {
 
   const { data: adminDoc, isLoading: isAdminLoading } = useDoc(adminDocRef);
   const isAdmin = adminDoc?.isAdmin === true;
-
+  
   const usersCollectionRef = useMemoFirebase(() => {
+    // Only fetch users if we have confirmed the current user is an admin
     if (!firestore || !isAdmin) return null;
     return collection(firestore, 'users');
   }, [firestore, isAdmin]);
@@ -29,6 +30,7 @@ export default function AdminPage() {
   const isLoading = isUserLoading || isAdminLoading;
 
   useEffect(() => {
+    // If loading is finished and the user is NOT an admin, redirect them.
     if (!isLoading && !isAdmin) {
       router.push('/dashboard');
     }
@@ -43,6 +45,7 @@ export default function AdminPage() {
   }
   
   if (!isAdmin) {
+    // This state is shown briefly before the redirect effect kicks in.
     return (
         <div className="flex min-h-screen items-center justify-center bg-background">
             <p>Access Denied. Redirecting...</p>

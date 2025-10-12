@@ -38,10 +38,11 @@ export default function DashboardLayout({
     if (!firestore || !user) return null;
     return doc(firestore, 'admins', user.uid);
   }, [firestore, user]);
+
   const { data: adminDoc, isLoading: isAdminLoading } = useDoc(adminDocRef);
 
-  const isAdmin = adminDoc?.isAdmin === true;
   const isLoading = isUserLoading || isAdminLoading;
+  const isAdmin = adminDoc?.isAdmin === true;
 
   useEffect(() => {
     if (!isUserLoading && !user) {
