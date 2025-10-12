@@ -1,3 +1,4 @@
+
 {
   "entities": {
     "User": {
@@ -76,11 +77,7 @@
       "required": [
         "id",
         "userId",
-        "date",
-        "goingInStatus",
-        "goingInTime",
-        "goingOutStatus",
-        "goingOutTime"
+        "date"
       ]
     },
     "Admin": {
@@ -106,60 +103,23 @@
     ]
   },
   "firestore": {
-    "structure": [
-      {
-        "path": "/users/{userId}",
-        "definition": {
-          "entityName": "User",
-          "schema": {
-            "$ref": "#/backend/entities/User"
-          },
-          "description": "Stores user profile information. Accessible only by the user with matching {userId} or an admin.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user, matching their Firebase Auth UID."
-            }
-          ]
-        }
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/User"
       },
-      {
-        "path": "/users/{userId}/attendanceRecords/{recordId}",
-        "definition": {
-          "entityName": "AttendanceRecord",
-          "schema": {
-            "$ref": "#/backend/entities/AttendanceRecord"
-          },
-          "description": "Stores attendance records for a specific user. Accessible only by the user with matching {userId} or an admin.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The unique identifier of the user, matching their Firebase Auth UID."
-            },
-            {
-              "name": "recordId",
-              "description": "The unique identifier of the attendance record."
-            }
-          ]
-        }
+      "description": "Stores user profile information."
+    },
+    "/users/{userId}/attendanceRecords/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/AttendanceRecord"
       },
-      {
-        "path": "/admins/{userId}",
-        "definition": {
-            "entityName": "Admin",
-            "schema": {
-                "$ref": "#/backend/entities/Admin"
-            },
-            "description": "Stores a list of admin UIDs. If a user's UID is a document in this collection, they have admin privileges.",
-            "params": [
-                {
-                    "name": "userId",
-                    "description": "The UID of a user who is an admin."
-                }
-            ]
-        }
-      }
-    ],
-    "reasoning": "The Firestore structure is designed to prioritize authorization independence, clarity, and scalability. It includes role-based access control for administrators. User data is segregated, and access is controlled via path-based security rules. An `/admins` collection is used to manage admin privileges, allowing for scalable and secure management of user and attendance data."
+      "description": "Stores attendance records for a specific user."
+    },
+    "/admins/{userId}": {
+      "schema": {
+        "$ref": "#/entities/Admin"
+      },
+      "description": "Stores a list of admin UIDs. If a user's UID is a document in this collection, they have admin privileges."
+    }
   }
 }
