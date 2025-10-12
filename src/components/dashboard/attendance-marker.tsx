@@ -40,8 +40,13 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
   useEffect(() => {
     setInStatus(todayRecord?.goingInStatus || 'Present');
     setOutStatus(todayRecord?.goingOutStatus || 'Present');
-    setInReason(todayRecord?.reason || '');
-    setOutReason(todayRecord?.reason || '');
+    // Combine reasons for "Other" status
+    if (todayRecord?.goingInStatus === 'Other') {
+      setInReason(todayRecord.reason || '');
+    }
+    if (todayRecord?.goingOutStatus === 'Other') {
+      setOutReason(todayRecord.reason || '');
+    }
   }, [todayRecord]);
 
   const handleSave = (type: 'in' | 'out') => {
@@ -49,49 +54,46 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
 
     const status = type === 'in' ? inStatus : outStatus;
     const reason = type === 'in' ? inReason : outReason;
-    const time = status === 'Present' ? format(new Date(), 'h:mm a') : null;
+    const time = new Date();
 
-    const todayDateStr = format(new Date(), 'yyyy-MM-dd');
-    const recordId = todayRecord?.id || `rec_${format(new Date(), 'yyyyMMdd')}`;
+    const todayDateStr = format(time, 'yyyy-MM-dd');
+    const recordId = todayRecord?.id || `rec_${format(time, 'yyyyMMdd')}`;
     const docRef = doc(firestore, 'users', userId, 'attendanceRecords', recordId);
     
-    let reasonToSave: string | null;
-    if (status !== 'Present') {
-      reasonToSave = reason;
-    } else {
-      reasonToSave = todayRecord?.reason || null;
+    let reasonToSave: string | null = null;
+    if (inStatus !== 'Present' && outStatus !== 'Present') {
+      reasonToSave = `In: ${inReason || inStatus}, Out: ${outReason || outStatus}`;
+    } else if (inStatus !== 'Present') {
+      reasonToSave = inReason || inStatus;
+    } else if (outStatus !== 'Present') {
+      reasonToSave = outReason || outStatus;
     }
 
-
-    const baseData = {
-      ...todayRecord,
+    const dataToUpdate: Partial<AttendanceRecord> = {
       id: recordId,
       date: todayDateStr,
       userId: userId,
-    };
-
-    const dataToUpdate: Partial<AttendanceRecord> = {
-        ...baseData,
-        ...(type === 'in' && { 
-            goingInStatus: status, 
-            goingInTime: time,
-        }),
-        ...(type === 'out' && { 
-            goingOutStatus: status, 
-            goingOutTime: time,
-        }),
-        reason: reasonToSave,
+      ...todayRecord, // spread existing record first
+      ...(type === 'in' && { 
+          goingInStatus: status, 
+          goingInTime: status === 'Present' ? format(time, 'h:mm a') : null,
+      }),
+      ...(type === 'out' && { 
+          goingOutStatus: status, 
+          goingOutTime: status === 'Present' ? format(time, 'h:mm a') : null,
+      }),
+      reason: reasonToSave,
     };
     
-    // Ensure all fields are defined, replacing undefined with null
     const finalData: AttendanceRecord = {
       id: dataToUpdate.id || recordId,
+      userId: dataToUpdate.userId || userId,
       date: dataToUpdate.date || todayDateStr,
       goingInStatus: dataToUpdate.goingInStatus || 'Present',
-      goingInTime: dataToUpdate.goingInTime || null,
+      goingInTime: dataToUpdate.goingInTime !== undefined ? dataToUpdate.goingInTime : todayRecord?.goingInTime || null,
       goingOutStatus: dataToUpdate.goingOutStatus || 'Present',
-      goingOutTime: dataToUpdate.goingOutTime || null,
-      reason: dataToUpdate.reason || null
+      goingOutTime: dataToUpdate.goingOutTime !== undefined ? dataToUpdate.goingOutTime : todayRecord?.goingOutTime || null,
+      reason: dataToUpdate.reason,
     }
 
     setDocumentNonBlocking(docRef, finalData, { merge: true });
@@ -99,7 +101,7 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
     if (status === 'Present') {
        toast({
         title: `Attendance Marked: Present`,
-        description: `Your ${type === 'in' ? 'Going In' : 'Going Out'} time has been recorded as ${time}.`,
+        description: `Your ${type === 'in' ? 'Going In' : 'Going Out'} time has been recorded.`,
       });
     } else {
       toast({
@@ -118,9 +120,8 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
     recordedTime: string | null,
     recordedStatus: AttendanceStatus | undefined
   ) => {
-    const isMarked = recordedTime && recordedStatus === 'Present';
-    const currentEffectiveStatus = recordedStatus || 'Present';
-    const isDirty = status !== currentEffectiveStatus || (status === 'Other' && reason !== (type === 'in' ? inReason : outReason));
+    const effectiveStatus = recordedStatus || 'Present';
+    const isDirty = status !== effectiveStatus || (status === 'Other' && reason !== (type === 'in' ? todayRecord?.reason : todayRecord?.reason));
 
     return (
       <div className="space-y-4 rounded-lg border p-4">
@@ -129,44 +130,43 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
             <h3 className="font-semibold">{type === 'in' ? 'Going In' : 'Going Out'} Attendance</h3>
         </div>
         
-        {isMarked ? (
+        {effectiveStatus === 'Present' && recordedTime ? (
           <div className="flex flex-col items-start gap-1 rounded-lg bg-primary/10 p-4 text-primary-foreground">
             <span className="font-semibold text-primary">Marked as Present at:</span>
             <span className="font-mono text-2xl font-bold text-primary">{recordedTime}</span>
           </div>
-        ) : (
-          <>
-            {currentEffectiveStatus !== 'Present' && (
-              <div className="text-sm text-muted-foreground p-2 bg-muted/50 rounded-md">Current Status: <span className="font-semibold">{currentEffectiveStatus}</span></div>
-            )}
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <Select
-                value={status}
-                onValueChange={(value) => setStatus(value as AttendanceStatus)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {attendanceOptions.map((opt) => (
-                    <SelectItem key={opt} value={opt}>
-                      {opt}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {status === 'Other' && (
-                <Input
-                  placeholder="Specify reason"
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                />
-              )}
-            </div>
-          </>
-        )}
+        ) : null}
+
+        {effectiveStatus !== 'Present' ? (
+          <div className="text-sm text-muted-foreground p-2 bg-muted/50 rounded-md">Current Status: <span className="font-semibold">{effectiveStatus}</span></div>
+        ) : null}
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Select
+            value={status}
+            onValueChange={(value) => setStatus(value as AttendanceStatus)}
+          >
+            <SelectTrigger>
+              <SelectValue placeholder="Select status" />
+            </SelectTrigger>
+            <SelectContent>
+              {attendanceOptions.map((opt) => (
+                <SelectItem key={opt} value={opt}>
+                  {opt}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {status === 'Other' && (
+            <Input
+              placeholder="Specify reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          )}
+        </div>
         
-        {(isDirty || !recordedStatus) && (
+        {isDirty && (
           <Button onClick={() => handleSave(type)} className="w-full md:w-auto">
             <Save className="mr-2 h-4 w-4" />
             Save
