@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import {
   SidebarProvider,
@@ -15,12 +15,13 @@ import {
 } from '@/components/ui/sidebar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Home, Settings, LogOut, Loader } from 'lucide-react';
+import { Home, Settings, LogOut, Loader, Shield } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import Link from 'next/link';
-import { useUser, useAuth } from '@/firebase';
+import { useUser, useAuth, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { useRouter } from 'next/navigation';
 import { signOut } from 'firebase/auth';
+import { doc } from 'firebase/firestore';
 
 export default function DashboardLayout({
   children,
@@ -29,7 +30,17 @@ export default function DashboardLayout({
 }) {
   const { user, isUserLoading } = useUser();
   const auth = useAuth();
+  const firestore = useFirestore();
   const router = useRouter();
+
+  // Check if the current user is an admin
+  const adminDocRef = useMemoFirebase(() => {
+    if (!firestore || !user) return null;
+    return doc(firestore, 'admins', user.uid);
+  }, [firestore, user]);
+  const { data: adminDoc, isLoading: isAdminLoading } = useDoc(adminDocRef);
+  const isAdmin = adminDoc && adminDoc.isAdmin;
+
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -42,7 +53,7 @@ export default function DashboardLayout({
     router.push('/login');
   };
   
-  if (isUserLoading || !user) {
+  if (isUserLoading || isAdminLoading || !user) {
     return (
         <div className="flex min-h-screen items-center justify-center bg-background">
             <Loader className="animate-spin" />
@@ -64,11 +75,19 @@ export default function DashboardLayout({
         <SidebarContent>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton href="/dashboard" isActive tooltip="Dashboard">
+              <SidebarMenuButton href="/dashboard" isActive={router.pathname === '/dashboard'} tooltip="Dashboard">
                 <Home />
                 <span>Dashboard</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
+            {isAdmin && (
+              <SidebarMenuItem>
+                <SidebarMenuButton href="/admin" isActive={router.pathname === '/admin'} tooltip="Admin">
+                  <Shield />
+                  <span>Admin</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )}
             <SidebarMenuItem>
               <SidebarMenuButton href="#" tooltip="Settings">
                 <Settings />

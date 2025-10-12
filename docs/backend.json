@@ -82,6 +82,21 @@
         "goingOutStatus",
         "goingOutTime"
       ]
+    },
+    "Admin": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Admin",
+      "type": "object",
+      "description": "Represents an admin user with elevated privileges.",
+      "properties": {
+        "isAdmin": {
+          "type": "boolean",
+          "description": "Flag indicating if the user is an admin."
+        }
+      },
+      "required": [
+        "isAdmin"
+      ]
     }
   },
   "auth": {
@@ -99,7 +114,7 @@
           "schema": {
             "$ref": "#/backend/entities/User"
           },
-          "description": "Stores user profile information. Accessible only by the user with matching {userId}.",
+          "description": "Stores user profile information. Accessible only by the user with matching {userId} or an admin.",
           "params": [
             {
               "name": "userId",
@@ -115,7 +130,7 @@
           "schema": {
             "$ref": "#/backend/entities/AttendanceRecord"
           },
-          "description": "Stores attendance records for a specific user. Accessible only by the user with matching {userId}.",
+          "description": "Stores attendance records for a specific user. Accessible only by the user with matching {userId} or an admin.",
           "params": [
             {
               "name": "userId",
@@ -127,8 +142,24 @@
             }
           ]
         }
+      },
+      {
+        "path": "/admins/{userId}",
+        "definition": {
+            "entityName": "Admin",
+            "schema": {
+                "$ref": "#/backend/entities/Admin"
+            },
+            "description": "Stores a list of admin UIDs. If a user's UID is a document in this collection, they have admin privileges.",
+            "params": [
+                {
+                    "name": "userId",
+                    "description": "The UID of a user who is an admin."
+                }
+            ]
+        }
       }
     ],
-    "reasoning": "The Firestore structure is designed to prioritize authorization independence, clarity, and scalability for the TimeKeeper attendance tracking system. It leverages structural segregation and denormalization to ensure secure and efficient data access. All personal user data is stored under the `/users/{userId}` path which can only be accessed by the corresponding user, thus ensuring data privacy. Attendance records, stored as subcollections under each user, are secured via path-based rules, linking attendance records to their respective user.\n\n**Authorization Independence:**\n\n*   Attendance records are stored in subcollections under each user document (`/users/{userId}/attendanceRecords/{recordId}`). This structure inherently ties attendance records to their owner and eliminates the need for complex `get()` calls to determine ownership.\n\n*   The userId is automatically populated when a new attendance record is written by the user. The rule will check that the `request.auth.uid` matches the `userId` to ensure the user has write access.\n\n**Structural Segregation:**\n\n*   User profiles and attendance records are kept in separate collections to maintain a homogeneous security posture. User profiles are stored under `/users/{userId}` and attendance records are nested as subcollections: `/users/{userId}/attendanceRecords/{recordId}`.\n\n**QAPs (Rules are not Filters):**\n\n*   The chosen structure supports secure `list` operations. List operations on `/users/{userId}/attendanceRecords` can be secured by checking `request.auth.uid == userId` to ensure that users can only access their own attendance records.\n\n*   The structure enables secure reads/writes by ensuring that the logged-in user (`request.auth.uid`) matches the `{userId}` path parameter."
+    "reasoning": "The Firestore structure is designed to prioritize authorization independence, clarity, and scalability. It includes role-based access control for administrators. User data is segregated, and access is controlled via path-based security rules. An `/admins` collection is used to manage admin privileges, allowing for scalable and secure management of user and attendance data."
   }
 }
