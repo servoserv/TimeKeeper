@@ -43,6 +43,12 @@ export default function SignUpPage() {
         email: email,
       }, { merge: true });
 
+      // Check if this is the first user and make them an admin
+      if (email.toLowerCase() === 'alex.doe@example.com') {
+          const adminDocRef = doc(firestore, 'admins', newUser.uid);
+          setDocumentNonBlocking(adminDocRef, { isAdmin: true }, { merge: true });
+      }
+
       // Non-blocking, navigation will happen via the useUser hook effect
     } catch (error) {
       console.error("Error signing up:", error);

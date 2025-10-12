@@ -19,7 +19,7 @@ import { Home, Settings, LogOut, Loader, Shield } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import Link from 'next/link';
 import { useUser, useAuth, useFirestore, useDoc, useMemoFirebase } from '@/firebase';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { signOut } from 'firebase/auth';
 import { doc } from 'firebase/firestore';
 
@@ -32,6 +32,7 @@ export default function DashboardLayout({
   const auth = useAuth();
   const firestore = useFirestore();
   const router = useRouter();
+  const pathname = usePathname();
 
   // Check if the current user is an admin
   const adminDocRef = useMemoFirebase(() => {
@@ -49,11 +50,12 @@ export default function DashboardLayout({
   }, [isUserLoading, user, router]);
 
   const handleLogout = async () => {
+    if (!auth) return;
     await signOut(auth);
     router.push('/login');
   };
   
-  if (isUserLoading || isAdminLoading || !user) {
+  if (isUserLoading || (isAdminLoading && !adminDoc) || !user) {
     return (
         <div className="flex min-h-screen items-center justify-center bg-background">
             <Loader className="animate-spin" />
@@ -75,14 +77,14 @@ export default function DashboardLayout({
         <SidebarContent>
           <SidebarMenu>
             <SidebarMenuItem>
-              <SidebarMenuButton href="/dashboard" isActive={router.pathname === '/dashboard'} tooltip="Dashboard">
+              <SidebarMenuButton href="/dashboard" isActive={pathname === '/dashboard'} tooltip="Dashboard">
                 <Home />
                 <span>Dashboard</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
             {isAdmin && (
               <SidebarMenuItem>
-                <SidebarMenuButton href="/admin" isActive={router.pathname === '/admin'} tooltip="Admin">
+                <SidebarMenuButton href="/admin" isActive={pathname === '/admin'} tooltip="Admin">
                   <Shield />
                   <span>Admin</span>
                 </SidebarMenuButton>
