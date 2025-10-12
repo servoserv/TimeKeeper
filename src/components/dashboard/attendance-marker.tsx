@@ -42,17 +42,17 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
         setInStatus(todayRecord.goingInStatus || 'Present');
         setOutStatus(todayRecord.goingOutStatus || 'Present');
         
-        // Split combined reason back into individual fields
         const reasonText = todayRecord.reason || '';
-        if (todayRecord.goingInStatus !== 'Present' && todayRecord.goingOutStatus !== 'Present' && reasonText.includes('In:') && reasonText.includes('Out:')) {
-          const inPart = reasonText.split('Out:')[0].replace('In:', '').trim();
-          const outPart = reasonText.split('Out:')[1].trim();
-          setInReason(inPart.replace(`${todayRecord.goingInStatus},`, '').trim());
-          setOutReason(outPart.replace(`${todayRecord.goingOutStatus}`, '').trim());
-        } else if (todayRecord.goingInStatus !== 'Present') {
-          setInReason(reasonText.replace(`${todayRecord.goingInStatus}`, '').trim());
-        } else if (todayRecord.goingOutStatus !== 'Present') {
-          setOutReason(reasonText.replace(`${todayRecord.goingOutStatus}`, '').trim());
+        if (todayRecord.goingInStatus === 'Other' && todayRecord.goingOutStatus === 'Other' && reasonText.includes('In:') && reasonText.includes('Out:')) {
+          setInReason(reasonText.split('Out:')[0].replace('In:', '').trim());
+          setOutReason(reasonText.split('Out:')[1].trim());
+        } else if (todayRecord.goingInStatus === 'Other') {
+          setInReason(reasonText);
+        } else if (todayRecord.goingOutStatus === 'Other') {
+          setOutReason(reasonText);
+        } else {
+            setInReason('');
+            setOutReason('');
         }
     } else {
         // Reset state if there's no record for today
@@ -70,12 +70,13 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
     const todayDateStr = format(time, 'yyyy-MM-dd');
     const recordId = todayRecord?.id || `rec_${format(time, 'yyyyMMdd')}`;
     const docRef = doc(firestore, 'users', userId, 'attendanceRecords', recordId);
+    
+    // Use the state values that are currently set in the UI
+    const currentInStatus = type === 'in' ? inStatus : (todayRecord?.goingInStatus || inStatus);
+    const currentOutStatus = type === 'out' ? outStatus : (todayRecord?.goingOutStatus || outStatus);
+    const currentInReason = type === 'in' ? inReason : (inStatus === 'Other' ? inReason : '');
+    const currentOutReason = type === 'out' ? outReason : (outStatus === 'Other' ? outReason : '');
 
-    // Determine the status and reason for the section being saved
-    const statusToSave = type === 'in' ? inStatus : outStatus;
-    const reasonToSave = type === 'in' ? inReason : outReason;
-
-    // Build the data to update based on the current record and new changes
     const dataToUpdate: Partial<AttendanceRecord> = {
       ...(todayRecord || {}),
       id: recordId,
@@ -91,21 +92,18 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
       dataToUpdate.goingOutTime = outStatus === 'Present' ? format(time, 'h:mm a') : null;
     }
     
-    // Logic to combine reasons for "Other" status or different non-present statuses
-    const currentInStatus = dataToUpdate.goingInStatus || 'Present';
-    const currentOutStatus = dataToUpdate.goingOutStatus || 'Present';
-    
     let combinedReason: string | null = null;
-    const finalInReasonText = currentInStatus === 'Other' ? inReason : currentInStatus;
-    const finalOutReasonText = currentOutStatus === 'Other' ? outReason : currentOutStatus;
+    const finalInReason = currentInStatus === 'Other' ? currentInReason : (currentInStatus !== 'Present' ? currentInStatus : '');
+    const finalOutReason = currentOutStatus === 'Other' ? currentOutReason : (currentOutStatus !== 'Present' ? currentOutStatus : '');
 
-    if (currentInStatus !== 'Present' && currentOutStatus !== 'Present') {
-        combinedReason = `In: ${finalInReasonText}, Out: ${finalOutReasonText}`;
-    } else if (currentInStatus !== 'Present') {
-        combinedReason = finalInReasonText;
-    } else if (currentOutStatus !== 'Present') {
-        combinedReason = finalOutReasonText;
+    if (finalInReason && finalOutReason) {
+        combinedReason = `In: ${finalInReason}, Out: ${finalOutReason}`;
+    } else if (finalInReason) {
+        combinedReason = finalInReason;
+    } else if (finalOutReason) {
+        combinedReason = finalOutReason;
     }
+    
     dataToUpdate.reason = combinedReason;
     
     const finalData: AttendanceRecord = {
@@ -116,13 +114,13 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
       goingInTime: dataToUpdate.goingInTime !== undefined ? dataToUpdate.goingInTime : null,
       goingOutStatus: dataToUpdate.goingOutStatus || 'Present',
       goingOutTime: dataToUpdate.goingOutTime !== undefined ? dataToUpdate.goingOutTime : null,
-      reason: dataToUpdate.reason,
+      reason: dataToUpdate.reason || null,
     };
 
     setDocumentNonBlocking(docRef, finalData, { merge: true });
 
     toast({
-      title: `Status Saved: ${statusToSave}`,
+      title: `Status Saved: ${type === 'in' ? inStatus : outStatus}`,
       description: `Your ${type === 'in' ? 'Going In' : 'Going Out'} status has been updated.`,
     });
   };
@@ -137,19 +135,15 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
     
     const recordedStatus = type === 'in' ? todayRecord?.goingInStatus : todayRecord?.goingOutStatus;
     const recordedTime = type === 'in' ? todayRecord?.goingInTime : todayRecord?.goingOutTime;
+    const recordedReason = (type === 'in' ? (todayRecord?.reason?.split('Out:')[0].replace('In:', '').trim()) : (todayRecord?.reason?.includes('Out:') ? todayRecord?.reason?.split('Out:')[1].trim() : todayRecord?.reason)) || '';
     
     const effectiveStatus = recordedStatus || 'Present';
-
+    
     let isDirty = status !== effectiveStatus;
     if (status === 'Other') {
-        const originalReason = (type === 'in' ? inReason : outReason) || '';
-        if (todayRecord?.reason?.includes(originalReason)) {
-             isDirty = reason !== originalReason
-        } else {
-             isDirty = true;
-        }
+      const originalReason = type === 'in' ? (todayRecord?.goingInStatus === 'Other' ? recordedReason : '') : (todayRecord?.goingOutStatus === 'Other' ? recordedReason : '');
+      isDirty = isDirty || reason !== originalReason;
     }
-
 
     return (
       <div className="space-y-4 rounded-lg border p-4">
@@ -159,7 +153,7 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
         </div>
         
         {effectiveStatus === 'Present' && recordedTime ? (
-          <div className="flex flex-col items-start gap-1 rounded-lg bg-primary/10 p-4 text-primary-foreground">
+          <div className="flex flex-col items-start gap-1 rounded-lg bg-primary/10 p-4">
             <span className="font-semibold text-primary">Marked as Present at:</span>
             <span className="font-mono text-2xl font-bold text-primary">{recordedTime}</span>
           </div>
