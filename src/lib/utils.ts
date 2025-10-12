@@ -8,7 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 
 export function getAttendanceColor(type: 'in' | 'out', time: string | null): string {
   if (!time) {
-    return 'bg-muted/20';
+    return 'bg-muted/20 text-muted-foreground';
   }
 
   try {
@@ -38,9 +38,9 @@ export function getAttendanceColor(type: 'in' | 'out', time: string | null): str
       return 'bg-red-100 dark:bg-red-900/50 text-red-800 dark:text-red-200';
     }
 
-    return 'bg-muted/20';
+    return 'bg-muted/20 text-muted-foreground';
   } catch (error) {
     console.error("Error parsing time:", error);
-    return 'bg-muted/20';
+    return 'bg-muted/20 text-muted-foreground';
   }
 }

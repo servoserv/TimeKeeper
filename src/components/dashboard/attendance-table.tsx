@@ -34,12 +34,17 @@ export function AttendanceTable({ records }: AttendanceTableProps) {
     if (status !== 'Present') {
       return <Badge variant={status === 'Holiday' ? 'secondary' : 'outline'}>{status}</Badge>;
     }
-    return (
-      <div className="flex items-center gap-2">
-        <Clock className="h-4 w-4 text-muted-foreground" />
-        <span className="font-mono">{time || 'N/A'}</span>
-      </div>
-    );
+    
+    if (time) {
+        return (
+          <div className={cn("inline-flex items-center gap-2 rounded-md px-2.5 py-1", getAttendanceColor(type, time))}>
+            <Clock className="h-4 w-4" />
+            <span className="font-mono font-semibold">{time}</span>
+          </div>
+        );
+    }
+
+    return '—';
   };
 
   return (
@@ -59,10 +64,10 @@ export function AttendanceTable({ records }: AttendanceTableProps) {
               <TableCell className="font-medium">
                 {format(parseISO(record.date), 'EEE, MMM dd')}
               </TableCell>
-              <TableCell className={cn('font-medium', getAttendanceColor('in', record.goingInTime))}>
+              <TableCell>
                 {renderAttendanceCell(record.goingInStatus, record.goingInTime, 'in')}
               </TableCell>
-              <TableCell className={cn('font-medium', getAttendanceColor('out', record.goingOutTime))}>
+              <TableCell>
                 {renderAttendanceCell(record.goingOutStatus, record.goingOutTime, 'out')}
               </TableCell>
               <TableCell className="text-muted-foreground">{record.reason || '—'}</TableCell>
