@@ -6,15 +6,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/logo";
 import { ArrowRight, Loader } from "lucide-react";
-import { useAuth, useUser, initiateEmailSignUp } from "@/firebase";
+import { useAuth, useUser, useFirestore, setDocumentNonBlocking } from "@/firebase";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { doc } from "firebase/firestore";
 
 export default function SignUpPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const auth = useAuth();
+  const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
   const router = useRouter();
 
@@ -24,9 +27,27 @@ export default function SignUpPage() {
     }
   }, [user, router]);
 
-  const handleSignUp = () => {
-    // In a real app, you'd also want to use the fullName
-    initiateEmailSignUp(auth, email, password);
+  const handleSignUp = async () => {
+    if (!auth || !firestore) return;
+    try {
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const newUser = userCredential.user;
+      
+      // Update user profile
+      await updateProfile(newUser, { displayName: fullName });
+
+      // Create a user document in Firestore
+      const userDocRef = doc(firestore, "users", newUser.uid);
+      setDocumentNonBlocking(userDocRef, {
+        fullName: fullName,
+        email: email,
+      }, { merge: true });
+
+      // Non-blocking, navigation will happen via the useUser hook effect
+    } catch (error) {
+      console.error("Error signing up:", error);
+      // You might want to show an error to the user here
+    }
   };
 
   if (isUserLoading || user) {
