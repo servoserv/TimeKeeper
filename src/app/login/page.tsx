@@ -15,6 +15,7 @@ import { useToast } from "@/hooks/use-toast";
 export default function LoginPage() {
   const [email, setEmail] = useState('alex.doe@example.com');
   const [password, setPassword] = useState('password');
+  const [isLoading, setIsLoading] = useState(false);
   const auth = useAuth();
   const { user, isUserLoading } = useUser();
   const router = useRouter();
@@ -28,6 +29,7 @@ export default function LoginPage() {
 
   const handleSignIn = async () => {
     if (!auth) return;
+    setIsLoading(true);
     try {
         await signInWithEmailAndPassword(auth, email, password);
         // Navigation will be handled by the useUser hook effect
@@ -38,6 +40,8 @@ export default function LoginPage() {
           title: "Sign In Failed",
           description: "Invalid email or password. Please try again.",
         });
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -70,6 +74,7 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
+                disabled={isLoading}
               />
             </div>
             <div className="grid gap-2">
@@ -82,10 +87,11 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required 
+                disabled={isLoading}
               />
             </div>
-            <Button onClick={handleSignIn} type="submit" className="w-full">
-                Sign in <ArrowRight className="ml-2" />
+            <Button onClick={handleSignIn} type="submit" className="w-full" disabled={isLoading}>
+                {isLoading ? <Loader className="animate-spin" /> : <>Sign in <ArrowRight className="ml-2" /></>}
             </Button>
             <div className="mt-4 text-center text-sm">
                 Don&apos;t have an account?{" "}
