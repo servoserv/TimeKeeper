@@ -2,26 +2,26 @@
  * @fileOverview Firestore Security Rules for Attendance Tracking System
  *
  * Core Philosophy:
- * This ruleset enforces a strict user-ownership model for attendance records, 
- * where users can only access their own attendance data.  Admin users, identified 
- * by their presence in the `/admins` collection, are granted elevated read privileges.
+ * This ruleset enforces a strict user-ownership model for user profiles and attendance records.
+ * Only authenticated users can access their own profile and attendance data.
+ * Admins, identified by their presence in the `/admins` collection, have read access to all user profiles.
  *
  * Data Structure:
- * - `/users/{userId}`: Stores user profile information.  Users can only read/write their own profile.
- * - `/users/{userId}/attendanceRecords/{recordId}`: Stores attendance records for a specific user. Users can only access their own records.
- * - `/admins/{userId}`:  A collection of admin user IDs.  Admins have read access to all user profiles and attendance records.
+ * - `/users/{userId}`: Stores user profiles, accessible only to the user and admins.
+ * - `/users/{userId}/attendanceRecords/{recordId}`: Stores attendance records, accessible only to the user and admins.
+ * - `/admins/{userId}`: Stores admin UIDs; existence in this collection grants admin privileges.
  *
  * Key Security Decisions:
- * - User listing is disallowed to prevent unauthorized access to user data.
- * - Attendance records are strictly owned by the corresponding user, preventing cross-user data access.
- * - Admin privileges are determined by the presence of a user's UID in the `/admins` collection.
+ * - User listing is disallowed to protect user privacy.
+ * - Admin status is determined by the presence of a document in `/admins/{userId}` matching the user's UID.
+ * - Data validation is minimized in this prototyping phase to allow for rapid schema iteration.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * @description Checks if the current user is signed in.
+     * @description Checks if the requesting user is an authenticated user.
      * @returns {boolean} True if the user is signed in, false otherwise.
      */
     function isSignedIn() {
@@ -29,78 +29,100 @@ service cloud.firestore {
     }
 
     /**
-     * @description Checks if the current user is the owner of the resource.
-     * @param {string} userId - The user ID to compare against the request's auth UID.
+     * @description Checks if the requesting user's UID matches the provided userId.
+     * @param {string} userId The user ID to compare against the request's auth UID.
      * @returns {boolean} True if the user is the owner, false otherwise.
      */
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-        /**
-     * @description Checks if the user exists and is the owner of the resource.
-     * Used for update/delete operations to prevent acting on non-existent documents.
-     * @param {string} userId - The user ID to compare against the resource owner.
-     * @returns {boolean} True if the user exists and is the owner.
+    /**
+     * @description Checks if the requesting user is an existing owner.
+     * @param {string} userId The user ID to compare against the request's auth UID.
+     * @returns {boolean} True if the user is the owner and the document exists, false otherwise.
      */
     function isExistingOwner(userId) {
       return isOwner(userId) && resource != null;
     }
 
     /**
-     * @description Checks if the current user is an admin.
+     * @description Checks if the requesting user is an admin.
      * @returns {boolean} True if the user is an admin, false otherwise.
      */
     function isAdmin() {
-        return exists(/databases/(default)/documents/admins/$(request.auth.uid));
+      return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
-    
+
+
     /**
-     * @description Rules for user profiles.
+     * @description Rules for user profile documents.
      * @path /users/{userId}
-     * @allow (create) - User can create their own profile if the userId matches their auth UID.
-     * @allow (get, update, delete) - User can get, update, or delete their own profile.
-     * @deny (create) - User cannot create a profile with a userId that does not match their auth UID.
-     * @deny (get, update, delete) - User cannot get, update, or delete another user's profile.
-     * @principle Enforces document ownership for user profiles.
+     * @allow (create) User with UID 'user123' creates their profile.
+     *     - auth.uid: 'user123'
+     *     - request.resource.data.id: 'user123'
+     * @allow (get) Admin reads user profile with UID 'user456'.
+     *     - User with UID 'admin789' exists in /admins/admin789
+     * @deny (update) User with UID 'user123' attempts to change their own ID in their profile.
+     *     - auth.uid: 'user123'
+     *     - request.resource.data.id: 'user456'
+     * @principle Enforces document ownership for writes and admin access for reads.
      */
     match /users/{userId} {
+      // Only the user and admins can read user profiles
       allow get: if isOwner(userId) || isAdmin();
+      // User listing is not allowed
       allow list: if false;
-      allow create: if isOwner(userId) && request.resource.data.id == request.auth.uid;
+      // Only the user can create their own profile, and the userId must match the auth.uid
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      // Only the user can update their own profile, and the userId cannot be changed
       allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      // Only the user can delete their own profile
       allow delete: if isExistingOwner(userId);
+
+        /**
+         * @description Rules for attendance records within a user's profile.
+         * @path /users/{userId}/attendanceRecords/{recordId}
+         * @allow (create) User with UID 'user123' creates an attendance record for themselves.
+         *     - auth.uid: 'user123'
+         * @allow (get) Admin reads attendance record 'record456' for user 'user123'.
+         *     - User with UID 'admin789' exists in /admins/admin789
+         * @deny (update) User with UID 'user123' attempts to update an attendance record they don't own.
+         *     - auth.uid: 'user456'
+         * @principle Enforces document ownership for writes and admin access for reads within user attendance records.
+         */
+        match /attendanceRecords/{recordId} {
+          // Only the user and admins can read attendance records
+          allow get: if isOwner(userId) || isAdmin();
+          // Only the owner can list their own documents.
+          allow list: if isOwner(userId);
+          // Only the user can create attendance records for themselves
+          allow create: if isOwner(userId);
+          // Only the user can update their own attendance records
+          allow update: if isExistingOwner(userId);
+          // Only the user can delete their own attendance records
+          allow delete: if isExistingOwner(userId);
+        }
     }
 
     /**
-     * @description Rules for attendance records.
-     * @path /users/{userId}/attendanceRecords/{recordId}
-     * @allow (create, get, list, update, delete) - User can create, read, update, and delete their own attendance records.
-     * @deny (create, get, list, update, delete) - User cannot access another user's attendance records.
-     * @principle Enforces document ownership for attendance records.
-     */
-    match /users/{userId}/attendanceRecords/{recordId} {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isOwner(userId) || isAdmin(); // Fixed: Corrected the list permission to allow listing by the owner.
-      allow create: if isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
-      allow delete: if isExistingOwner(userId);
-    }
-
-    /**
-     * @description Rules for admin user list.
+     * @description Rules for admin user documents.
      * @path /admins/{userId}
-     * @allow (get) - Only an admin user can check if another user has admin privileges.
-     * @allow (create, update, delete) - No direct client operations allowed.  Admin management should happen server-side.
-     * @deny (get) - Non-admin users cannot access the admin list.
-     * @principle Restricts access to the admin user list.
+     * @allow (get) Admin reads their own admin document.
+     *     - User with UID 'admin123' exists in /admins/admin123
+     * @deny (create) Non-admin user attempts to create an admin document.
+     *     - auth.uid: 'user456'
+     * @principle Restricts admin document creation to authorized users.
      */
     match /admins/{userId} {
-        allow get: if isAdmin();
-        allow list: if false;
-        allow create: if false;
-        allow update: if false;
-        allow delete: if false;
+      // Only admins can read admin documents
+      allow get: if isAdmin();
+      // Admin listing is not allowed.
+      allow list: if false;
+      // Only admins can create, update and delete admin documents.
+      allow create: if isAdmin();
+      allow update: if false;
+      allow delete: if isAdmin();
     }
   }
 }
