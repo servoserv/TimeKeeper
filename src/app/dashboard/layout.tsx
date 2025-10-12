@@ -40,8 +40,7 @@ export default function DashboardLayout({
     return doc(firestore, 'admins', user.uid);
   }, [firestore, user]);
   const { data: adminDoc, isLoading: isAdminLoading } = useDoc(adminDocRef);
-  const isAdmin = !!adminDoc?.isAdmin;
-
+  const isAdmin = adminDoc?.isAdmin === true;
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -55,10 +54,19 @@ export default function DashboardLayout({
     router.push('/login');
   };
   
-  if (isUserLoading || isAdminLoading || !user) {
+  if (isUserLoading || isAdminLoading) {
     return (
         <div className="flex min-h-screen items-center justify-center bg-background">
             <Loader className="animate-spin" />
+        </div>
+    );
+  }
+
+  if (!user) {
+    // This can happen briefly before the redirect effect runs
+    return (
+        <div className="flex min-h-screen items-center justify-center bg-background">
+            <p>Redirecting...</p>
         </div>
     );
   }

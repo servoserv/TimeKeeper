@@ -18,10 +18,11 @@ export default function AdminPage() {
     return doc(firestore, 'admins', user.uid);
   }, [firestore, user]);
   const { data: adminDoc, isLoading: isAdminLoading } = useDoc(adminDocRef);
-  const isAdmin = adminDoc?.isAdmin;
+  const isAdmin = adminDoc?.isAdmin === true;
 
   // Fetch all users only when admin status is confirmed
   const usersCollectionRef = useMemoFirebase(() => {
+    // Only fetch if firestore is available and the user is a confirmed admin
     if (!firestore || !isAdmin) return null;
     return collection(firestore, 'users');
   }, [firestore, isAdmin]);
@@ -29,14 +30,16 @@ export default function AdminPage() {
 
   useEffect(() => {
     const isDoneLoading = !isUserLoading && !isAdminLoading;
-    // If loading is finished and the user is not an admin, redirect them.
+    // If loading is finished and the user is NOT an admin, redirect them.
     if (isDoneLoading && !isAdmin) {
       router.push('/dashboard');
     }
   }, [isUserLoading, isAdminLoading, isAdmin, router]);
 
-  // Show a loader while any of the essential data is loading
-  if (isUserLoading || isAdminLoading || (isAdmin && isUsersLoading)) {
+  // Combined loading state
+  const isLoading = isUserLoading || isAdminLoading || (isAdmin && isUsersLoading);
+
+  if (isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader className="animate-spin" />
@@ -44,12 +47,12 @@ export default function AdminPage() {
     );
   }
   
-  // If the user is not an admin, they might see a flicker of this before redirecting.
-  // This state is brief, and the useEffect handles the redirect.
+  // This state should ideally not be seen, as the useEffect will redirect.
+  // But it's a safe fallback.
   if (!isAdmin) {
     return (
         <div className="flex min-h-screen items-center justify-center bg-background">
-            <p>Redirecting...</p>
+            <p>Access Denied. Redirecting...</p>
         </div>
     );
   }
