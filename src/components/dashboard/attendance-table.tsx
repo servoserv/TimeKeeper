@@ -37,9 +37,9 @@ export function AttendanceTable({ records }: AttendanceTableProps) {
     
     if (time) {
         return (
-          <div className={cn("inline-flex items-center gap-2 rounded-md px-2.5 py-1", getAttendanceColor(type, time))}>
+          <div className={cn("inline-flex items-center gap-2 rounded-md px-2.5 py-1 text-xs font-semibold", getAttendanceColor(type, time))}>
             <Clock className="h-4 w-4" />
-            <span className="font-mono font-semibold">{time}</span>
+            <span className="font-mono">{time}</span>
           </div>
         );
     }
