@@ -42,7 +42,7 @@ export default function DashboardLayout({
   const { data: adminDoc, isLoading: isAdminLoading } = useDoc(adminDocRef);
 
   const isLoading = isUserLoading || isAdminLoading;
-  const isAdmin = adminDoc?.isAdmin === true;
+  const isAdmin = !isLoading && adminDoc?.isAdmin === true;
 
   useEffect(() => {
     if (!isUserLoading && !user) {

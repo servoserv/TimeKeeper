@@ -18,16 +18,17 @@ export default function AdminPage() {
   }, [firestore, user]);
 
   const { data: adminDoc, isLoading: isAdminLoading } = useDoc(adminDocRef);
-  const isAdmin = adminDoc?.isAdmin === true;
+  
+  const isLoading = isUserLoading || isAdminLoading;
+  const isAdmin = !isLoading && adminDoc?.isAdmin === true;
   
   const usersCollectionRef = useMemoFirebase(() => {
     // Only fetch users if we have confirmed the current user is an admin
     if (!firestore || !isAdmin) return null;
     return collection(firestore, 'users');
   }, [firestore, isAdmin]);
-  const { data: users, isLoading: isUsersLoading } = useCollection(usersCollectionRef);
 
-  const isLoading = isUserLoading || isAdminLoading;
+  const { data: users, isLoading: isUsersLoading } = useCollection(usersCollectionRef);
 
   useEffect(() => {
     // If loading is finished and the user is NOT an admin, redirect them.
