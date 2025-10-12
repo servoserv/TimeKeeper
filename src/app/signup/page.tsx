@@ -9,17 +9,20 @@ import { ArrowRight, Loader } from "lucide-react";
 import { useAuth, useUser, useFirestore, setDocumentNonBlocking } from "@/firebase";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
+import { createUserWithEmailAndPassword, updateProfile, type AuthError } from "firebase/auth";
 import { doc } from "firebase/firestore";
+import { useToast } from "@/hooks/use-toast";
 
 export default function SignUpPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
   const auth = useAuth();
   const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
   const router = useRouter();
+  const { toast } = useToast();
 
   useEffect(() => {
     if (user) {
@@ -29,6 +32,7 @@ export default function SignUpPage() {
 
   const handleSignUp = async () => {
     if (!auth || !firestore) return;
+    setIsLoading(true);
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const newUser = userCredential.user;
@@ -43,16 +47,34 @@ export default function SignUpPage() {
         email: email,
       }, { merge: true });
 
-      // Check if this is the first user and make them an admin
+      // Check if this is the user to make an admin
       if (email.toLowerCase() === 'alex.doe@example.com') {
           const adminDocRef = doc(firestore, 'admins', newUser.uid);
           setDocumentNonBlocking(adminDocRef, { isAdmin: true }, { merge: true });
       }
 
-      // Non-blocking, navigation will happen via the useUser hook effect
+      // Navigation will happen via the useUser hook effect
     } catch (error) {
-      console.error("Error signing up:", error);
-      // You might want to show an error to the user here
+        const authError = error as AuthError;
+        console.error("Error signing up:", authError);
+        let title = "Sign Up Failed";
+        let description = "An unexpected error occurred. Please try again.";
+
+        if (authError.code === 'auth/email-already-in-use') {
+            title = 'Email Already in Use';
+            description = 'This email address is already registered. Please try signing in instead.';
+        } else if (authError.code === 'auth/weak-password') {
+            title = 'Weak Password';
+            description = 'Your password must be at least 6 characters long.';
+        }
+        
+        toast({
+            variant: "destructive",
+            title: title,
+            description: description,
+        });
+    } finally {
+        setIsLoading(false);
     }
   };
 
@@ -84,6 +106,7 @@ export default function SignUpPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 required
+                disabled={isLoading}
               />
             </div>
             <div className="grid gap-2">
@@ -95,6 +118,7 @@ export default function SignUpPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
+                disabled={isLoading}
               />
             </div>
             <div className="grid gap-2">
@@ -104,11 +128,12 @@ export default function SignUpPage() {
                 type="password" 
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                required 
+                required
+                disabled={isLoading} 
               />
             </div>
-            <Button onClick={handleSignUp} type="submit" className="w-full">
-                Sign Up <ArrowRight className="ml-2" />
+            <Button onClick={handleSignUp} type="submit" className="w-full" disabled={isLoading}>
+                {isLoading ? <Loader className="animate-spin" /> : <>Sign Up <ArrowRight className="ml-2" /></>}
             </Button>
             <div className="mt-4 text-center text-sm">
                 Already have an account?{" "}
