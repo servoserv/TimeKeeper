@@ -6,17 +6,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/logo";
 import { ArrowRight, Loader } from "lucide-react";
-import { useAuth, useUser, useFirestore, setDocumentNonBlocking, initiateEmailSignIn } from "@/firebase";
+import { useAuth, useUser } from "@/firebase";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword } from "firebase/auth";
-import { doc } from "firebase/firestore";
 
 export default function LoginPage() {
   const [email, setEmail] = useState('alex.doe@example.com');
   const [password, setPassword] = useState('password');
   const auth = useAuth();
-  const firestore = useFirestore();
   const { user, isUserLoading } = useUser();
   const router = useRouter();
 
@@ -27,17 +25,9 @@ export default function LoginPage() {
   }, [user, router]);
 
   const handleSignIn = async () => {
-    if (!auth || !firestore) return;
+    if (!auth) return;
     try {
-        const userCredential = await signInWithEmailAndPassword(auth, email, password);
-        const loggedInUser = userCredential.user;
-
-        // Automatically make alex.doe@example.com an admin for setup purposes
-        if (loggedInUser.email === 'alex.doe@example.com') {
-            const adminDocRef = doc(firestore, "admins", loggedInUser.uid);
-            // This is a non-blocking write. It will likely complete before the dashboard loads.
-            setDocumentNonBlocking(adminDocRef, { isAdmin: true }, { merge: true });
-        }
+        await signInWithEmailAndPassword(auth, email, password);
         // Navigation will be handled by the useUser hook effect
     } catch (error) {
         console.error("Error signing in:", error);
