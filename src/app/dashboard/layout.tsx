@@ -1,5 +1,5 @@
 'use client';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import Image from 'next/image';
 import {
   SidebarProvider,
@@ -40,7 +40,7 @@ export default function DashboardLayout({
     return doc(firestore, 'admins', user.uid);
   }, [firestore, user]);
   const { data: adminDoc, isLoading: isAdminLoading } = useDoc(adminDocRef);
-  const isAdmin = adminDoc && adminDoc.isAdmin;
+  const isAdmin = !!adminDoc?.isAdmin;
 
 
   useEffect(() => {
@@ -55,7 +55,7 @@ export default function DashboardLayout({
     router.push('/login');
   };
   
-  if (isUserLoading || (isAdminLoading && !adminDoc) || !user) {
+  if (isUserLoading || isAdminLoading || !user) {
     return (
         <div className="flex min-h-screen items-center justify-center bg-background">
             <Loader className="animate-spin" />

@@ -18,27 +18,39 @@ export default function AdminPage() {
     return doc(firestore, 'admins', user.uid);
   }, [firestore, user]);
   const { data: adminDoc, isLoading: isAdminLoading } = useDoc(adminDocRef);
-  const isAdmin = adminDoc && adminDoc.isAdmin;
+  const isAdmin = adminDoc?.isAdmin;
 
-  // Fetch all users
+  // Fetch all users only when admin status is confirmed
   const usersCollectionRef = useMemoFirebase(() => {
-    if (!firestore || !isAdmin) return null; // Only fetch if admin
+    if (!firestore || !isAdmin) return null;
     return collection(firestore, 'users');
   }, [firestore, isAdmin]);
   const { data: users, isLoading: isUsersLoading } = useCollection(usersCollectionRef);
 
   useEffect(() => {
-    // If done loading and not an admin, redirect
-    if (!isUserLoading && !isAdminLoading && !isAdmin) {
+    const isDoneLoading = !isUserLoading && !isAdminLoading;
+    // If loading is finished and the user is not an admin, redirect them.
+    if (isDoneLoading && !isAdmin) {
       router.push('/dashboard');
     }
   }, [isUserLoading, isAdminLoading, isAdmin, router]);
 
-  if (isUserLoading || isAdminLoading || isUsersLoading || !isAdmin) {
+  // Show a loader while any of the essential data is loading
+  if (isUserLoading || isAdminLoading || (isAdmin && isUsersLoading)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader className="animate-spin" />
       </div>
+    );
+  }
+  
+  // If the user is not an admin, they might see a flicker of this before redirecting.
+  // This state is brief, and the useEffect handles the redirect.
+  if (!isAdmin) {
+    return (
+        <div className="flex min-h-screen items-center justify-center bg-background">
+            <p>Redirecting...</p>
+        </div>
     );
   }
   
@@ -61,7 +73,7 @@ export default function AdminPage() {
                 <CardTitle>All Users ({users?.length || 0})</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {users && users.map((u) => (
+                {users && users.map((u: any) => (
                     <div key={u.id} className="flex items-center gap-4 rounded-md border p-4">
                          <Avatar>
                             <AvatarImage src={u.photoURL} />
