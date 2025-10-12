@@ -1,12 +1,40 @@
+'use client';
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/logo";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Loader } from "lucide-react";
+import { useAuth, useUser, initiateEmailSignIn } from "@/firebase";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
+  const [email, setEmail] = useState('alex.doe@example.com');
+  const [password, setPassword] = useState('password');
+  const auth = useAuth();
+  const { user, isUserLoading } = useUser();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (user) {
+      router.push('/dashboard');
+    }
+  }, [user, router]);
+
+  const handleSignIn = () => {
+    initiateEmailSignIn(auth, email, password);
+  };
+
+  if (isUserLoading || user) {
+    return (
+        <div className="flex min-h-screen items-center justify-center bg-background">
+            <Loader className="animate-spin" />
+        </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
       <Card className="w-full max-w-sm shadow-2xl">
@@ -25,7 +53,8 @@ export default function LoginPage() {
                 id="email"
                 type="email"
                 placeholder="m@example.com"
-                defaultValue="alex.doe@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 required
               />
             </div>
@@ -33,13 +62,23 @@ export default function LoginPage() {
               <div className="flex items-center">
                 <Label htmlFor="password">Password</Label>
               </div>
-              <Input id="password" type="password" defaultValue="password" required />
+              <Input 
+                id="password" 
+                type="password" 
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required 
+              />
             </div>
-            <Button asChild type="submit" className="w-full">
-              <Link href="/dashboard">
+            <Button onClick={handleSignIn} type="submit" className="w-full">
                 Sign in <ArrowRight className="ml-2" />
-              </Link>
             </Button>
+            <div className="mt-4 text-center text-sm">
+                Don&apos;t have an account?{" "}
+                <Link href="/signup" className="underline">
+                    Sign up
+                </Link>
+            </div>
           </div>
         </CardContent>
       </Card>

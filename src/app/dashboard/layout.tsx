@@ -1,4 +1,5 @@
-import React from 'react';
+'use client';
+import React, { useEffect } from 'react';
 import Image from 'next/image';
 import {
   SidebarProvider,
@@ -13,17 +14,44 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { mockUser } from '@/lib/data';
 import { Button } from '@/components/ui/button';
-import { Home, Settings, LogOut } from 'lucide-react';
+import { Home, Settings, LogOut, Loader } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import Link from 'next/link';
+import { useUser, useAuth } from '@/firebase';
+import { useRouter } from 'next/navigation';
+import { signOut } from 'firebase/auth';
 
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const { user, isUserLoading } = useUser();
+  const auth = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/login');
+    }
+  }, [isUserLoading, user, router]);
+
+  const handleLogout = async () => {
+    await signOut(auth);
+    router.push('/login');
+  };
+  
+  if (isUserLoading || !user) {
+    return (
+        <div className="flex min-h-screen items-center justify-center bg-background">
+            <Loader className="animate-spin" />
+        </div>
+    );
+  }
+
+  const userInitial = user.email ? user.email.charAt(0).toUpperCase() : '?';
+
   return (
     <SidebarProvider>
       <Sidebar>
@@ -53,19 +81,19 @@ export default function DashboardLayout({
           <div className="flex flex-col gap-2 p-2">
              <div className="flex items-center gap-2 rounded-md p-2 transition-colors group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:justify-center">
               <Avatar className="h-9 w-9">
-                <AvatarImage src={mockUser.avatarUrl} alt={mockUser.name} data-ai-hint="user avatar" />
-                <AvatarFallback>{mockUser.name.charAt(0)}</AvatarFallback>
+                {user.photoURL ? (
+                  <AvatarImage src={user.photoURL} alt={user.displayName || 'user avatar'} data-ai-hint="user avatar" />
+                ): null}
+                <AvatarFallback>{userInitial}</AvatarFallback>
               </Avatar>
               <div className="flex flex-col overflow-hidden transition-all duration-300 group-data-[collapsible=icon]:hidden">
-                <span className="truncate font-semibold">{mockUser.name}</span>
-                <span className="truncate text-xs text-muted-foreground">{mockUser.email}</span>
+                <span className="truncate font-semibold">{user.displayName || user.email}</span>
+                <span className="truncate text-xs text-muted-foreground">{user.email}</span>
               </div>
             </div>
-            <Button variant="ghost" className="justify-start group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:aspect-square" asChild>
-                <Link href="/login">
-                    <LogOut className="group-data-[collapsible=icon]:m-0"/>
-                    <span className="group-data-[collapsible=icon]:hidden ml-2">Logout</span>
-                </Link>
+            <Button variant="ghost" className="justify-start group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:aspect-square" onClick={handleLogout}>
+                <LogOut className="group-data-[collapsible=icon]:m-0"/>
+                <span className="group-data-[collapsible=icon]:hidden ml-2">Logout</span>
             </Button>
           </div>
         </SidebarFooter>
