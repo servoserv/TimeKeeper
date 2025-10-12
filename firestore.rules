@@ -1,88 +1,106 @@
 /**
- * @fileoverview Firestore Security Rules for Attendance Tracking System
+ * @fileoverview Firestore Security Rules for the Attendance Tracking System.
  *
  * Core Philosophy:
- * This ruleset enforces a strict user-ownership model with admin override capabilities.
- * Users can only access their own data, while admins have read-only access to all data.
+ * This ruleset enforces a strict user-ownership model for user profiles and
+ * attendance records, supplemented by role-based access control for admins.
+ * Users can only access their own data, while admins have broader read access.
  *
  * Data Structure:
  * - /users/{userId}: Stores user profile information.
- * - /users/{userId}/attendanceRecords/{recordId}: Stores attendance records for each user.
- * - /admins/{userId}: Stores a list of admin UIDs.
+ * - /users/{userId}/attendanceRecords/{recordId}: Stores attendance records for a specific user.
+ * - /admins/{userId}: Stores admin user IDs.
  *
  * Key Security Decisions:
- * - Admins can read all data but cannot modify it directly through the database. Admin privileges are determined by presence in the /admins collection.
- * - Users can only create, read, update, and delete their own user and attendance records.
- * - Listing all users or admins is not permitted.
+ * - User data and attendance records are only accessible by the user with
+ *   matching {userId} or an admin.
+ * - Admins are defined by their presence in the `/admins` collection.
+ * - Data validation is limited to authorization-critical fields for prototyping.
+ * - Listing of the `/admins` collection is explicitly denied.
  */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    function isAdmin() {
-      return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
-    }
-
     /**
-     * @description Allows a user to read their own profile information.
+     * @description Controls access to user profile information.
      * @path /users/{userId}
-     * @allow (get) User with matching {userId} can read their own profile.
-     * @allow (list) Admin can read user profiles.
-     * @deny (get) User attempts to read another user's profile.
-     * @deny (create) Only the user themselves during account creation.
-     * @principle Enforces document ownership for reads, allows admin override.
+     * @allow (get, update, delete) User with matching UID.
+     * @allow (get) Admin user.
+     * @deny (create) Only the backend can create user profiles.
+     * @deny (list) Listing all users is not permitted.
+     * @deny (update, delete) Non-matching user ID.
+     * @principle Enforces document ownership and admin override.
      */
     match /users/{userId} {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isAdmin();
-      allow create: if isOwner(userId) && request.resource.data.id == request.auth.uid;
-      allow update: if isOwner(userId) && request.resource.data.id == resource.data.id;
-      allow delete: if isOwner(userId) && resource != null;
-    }
+      function isSignedIn() {
+        return request.auth != null;
+      }
 
-    /**
-     * @description Allows a user to manage their own attendance records.
-     * @path /users/{userId}/attendanceRecords/{recordId}
-     * @allow (create) User with matching {userId} can create attendance records.
-     * @allow (get) User with matching {userId} can read their own attendance records.
-     * @allow (update) User with matching {userId} can update their own attendance records.
-     * @allow (delete) User with matching {userId} can delete their own attendance records.
-     * @deny (create) User attempts to create attendance records for another user.
-     * @deny (get) User attempts to read another user's attendance records.
-     * @deny (update) User attempts to update another user's attendance records.
-     * @deny (delete) User attempts to delete another user's attendance records.
-     * @principle Enforces document ownership for writes, allows admin override.
-     */
-    match /users/{userId}/attendanceRecords/{recordId} {
-      allow get: if isOwner(userId) || isAdmin();
-      allow list: if isOwner(userId);
-      allow create: if isOwner(userId) && request.resource.data.userId == userId;
-      allow update: if isOwner(userId) && request.resource.data.userId == resource.data.userId && resource != null;
-      allow delete: if isOwner(userId) && resource.data.userId == userId && resource != null;
-    }
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
 
-    /**
-     * @description Allows admins to read admin profile information.
-     * @path /admins/{userId}
-     * @allow (get) Admin can read their own admin profile.
-     * @deny (list) Listing all admins is not permitted.
-     * @deny (create) Only backend code can create admins.
-     * @principle Restricts access to admin profile information to admins only, backend manages creation.
-     */
-    match /admins/{userId} {
-      allow get: if isAdmin();
+      function isAdmin() {
+        return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      }
+
+      allow get: if isSignedIn() && (isOwner(userId) || isAdmin());
       allow list: if false;
       allow create: if false;
-      allow update: if false;
-      allow delete: if false;
+      allow update: if isSignedIn() && isExistingOwner(userId);
+      allow delete: if isSignedIn() && isExistingOwner(userId);
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+    }
+
+    /**
+     * @description Controls access to attendance records for a specific user.
+     * @path /users/{userId}/attendanceRecords/{recordId}
+     * @allow (get, list, create, update, delete) User with matching UID.
+     * @allow (get, list) Admin user.
+     * @deny (create, update, delete) Non-matching user ID.
+     * @principle Enforces document ownership and admin override.
+     */
+    match /users/{userId}/attendanceRecords/{recordId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return request.auth.uid == userId;
+      }
+
+      function isAdmin() {
+        return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+      }
+
+      allow get: if isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (isOwner(userId) || isAdmin());
+      allow create: if isSignedIn() && isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isSignedIn() && isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+      allow delete: if isSignedIn() && isExistingOwner(userId);
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+    }
+
+    /**
+     * @description Manages admin user privileges.
+     * @path /admins/{userId}
+     * @allow (get, create, delete) Only the backend can manage the admin list.
+     * @deny (list, update) No client should be able to list or update admins.
+     * @principle Role-based access control for admin privileges.
+     */
+    match /admins/{userId} {
+        allow get: if false; // Only backend should read this
+        allow list: if false;
+        allow create: if false;
+        allow update: if false;
+        allow delete: if false;
     }
   }
 }
