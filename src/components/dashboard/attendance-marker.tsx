@@ -43,6 +43,14 @@ export function AttendanceMarker({ todayRecord }: AttendanceMarkerProps) {
     });
   };
 
+  const handleSaveStatus = (type: 'in' | 'out') => {
+    const status = type === 'in' ? inStatus : outStatus;
+    toast({
+      title: `Status Saved: ${status}`,
+      description: `Your ${type === 'in' ? 'Going In' : 'Going Out'} status has been updated.`,
+    });
+  };
+
   const renderAttendanceSection = (
     type: 'in' | 'out',
     status: AttendanceStatus,
@@ -53,7 +61,6 @@ export function AttendanceMarker({ todayRecord }: AttendanceMarkerProps) {
     recordedStatus: AttendanceStatus
   ) => {
     const isMarked = recordedTime && recordedStatus === 'Present';
-    const isDisabled = false;
 
     return (
       <div className="space-y-4 rounded-lg border p-4">
@@ -71,7 +78,6 @@ export function AttendanceMarker({ todayRecord }: AttendanceMarkerProps) {
             <Select
               value={status}
               onValueChange={(value) => setStatus(value as AttendanceStatus)}
-              disabled={isDisabled}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Select status" />
@@ -89,7 +95,6 @@ export function AttendanceMarker({ todayRecord }: AttendanceMarkerProps) {
                 placeholder="Specify reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                disabled={isDisabled}
               />
             )}
           </div>
@@ -99,10 +104,17 @@ export function AttendanceMarker({ todayRecord }: AttendanceMarkerProps) {
              <div className="text-sm text-muted-foreground p-2 bg-muted/50 rounded-md">Status: <span className="font-semibold">{recordedStatus}</span></div>
         )}
 
-        {!isMarked && recordedStatus === 'Present' && (
-          <Button onClick={() => handleMarkAttendance(type)} className="w-full md:w-auto" disabled={isDisabled}>
+        {!isMarked && status === 'Present' && recordedStatus === 'Present' && (
+          <Button onClick={() => handleMarkAttendance(type)} className="w-full md:w-auto">
             <Save className="mr-2 h-4 w-4" />
             Mark {type === 'in' ? 'Going In' : 'Going Out'}
+          </Button>
+        )}
+
+        {!isMarked && status !== 'Present' && (
+          <Button onClick={() => handleSaveStatus(type)} className="w-full md:w-auto" variant="secondary">
+            <Save className="mr-2 h-4 w-4" />
+            Save Changes
           </Button>
         )}
       </div>
