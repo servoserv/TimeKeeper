@@ -10,6 +10,7 @@ import { useAuth, useUser } from "@/firebase";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword } from "firebase/auth";
+import { useToast } from "@/hooks/use-toast";
 
 export default function LoginPage() {
   const [email, setEmail] = useState('alex.doe@example.com');
@@ -17,6 +18,7 @@ export default function LoginPage() {
   const auth = useAuth();
   const { user, isUserLoading } = useUser();
   const router = useRouter();
+  const { toast } = useToast();
 
   useEffect(() => {
     if (user) {
@@ -31,7 +33,11 @@ export default function LoginPage() {
         // Navigation will be handled by the useUser hook effect
     } catch (error) {
         console.error("Error signing in:", error);
-        // You might want to show an error to the user here
+        toast({
+          variant: "destructive",
+          title: "Sign In Failed",
+          description: "Invalid email or password. Please try again.",
+        });
     }
   };
 
