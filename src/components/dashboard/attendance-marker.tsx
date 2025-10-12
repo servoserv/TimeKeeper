@@ -53,7 +53,7 @@ export function AttendanceMarker({ todayRecord }: AttendanceMarkerProps) {
     recordedStatus: AttendanceStatus
   ) => {
     const isMarked = recordedTime && recordedStatus === 'Present';
-    const isDisabled = recordedStatus !== 'Present' && !!todayRecord;
+    const isDisabled = false;
 
     return (
       <div className="space-y-4 rounded-lg border p-4">
