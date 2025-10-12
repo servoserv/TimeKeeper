@@ -85,71 +85,57 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
 
   const handleSave = (type: 'in' | 'out') => {
     if (!firestore || !userId) return;
-
+  
     const time = new Date();
     const todayDateStr = format(time, 'yyyy-MM-dd');
     const recordId = todayRecord?.id || `rec_${format(time, 'yyyyMMdd')}`;
     const docRef = doc(firestore, 'users', userId, 'attendanceRecords', recordId);
-    
-    // Use the state values that are currently set in the UI
-    const currentInStatus = type === 'in' ? inStatus : (todayRecord?.goingInStatus || 'Present');
-    const currentOutStatus = type === 'out' ? outStatus : (todayRecord?.goingOutStatus || 'Present');
-    const currentInReason = type === 'in' && inStatus === 'Other' ? inReason : (todayRecord?.goingInStatus === 'Other' ? (todayRecord.reason?.split('Out:')[0].replace('In:', '').trim() || '') : '');
-    const currentOutReason = type === 'out' && outStatus === 'Other' ? outReason : (todayRecord?.goingOutStatus === 'Other' ? (todayRecord.reason?.includes('Out:') ? todayRecord.reason.split('Out:')[1].trim() : (todayRecord.goingInStatus !== 'Other' ? todayRecord.reason || '' : '')) : '');
-
-
-    const dataToUpdate: Partial<AttendanceRecord> = {
-      ...(todayRecord || {}),
-      id: recordId,
-      date: todayDateStr,
-      userId: userId,
-    };
-    
+  
+    // Start with the existing record or a new object
+    const newRecord: Partial<AttendanceRecord> = { ...todayRecord };
+  
+    // Set basic info
+    newRecord.id = recordId;
+    newRecord.date = todayDateStr;
+    newRecord.userId = userId;
+  
+    // Determine current statuses
+    const currentInStatus = type === 'in' ? inStatus : (newRecord.goingInStatus || 'Present');
+    const currentOutStatus = type === 'out' ? outStatus : (newRecord.goingOutStatus || 'Present');
+  
+    // Update data based on which button was clicked
     if (type === 'in') {
-      dataToUpdate.goingInStatus = inStatus;
-      dataToUpdate.goingInTime = inStatus === 'Present' ? format(time, 'h:mm a') : null;
+      newRecord.goingInStatus = inStatus;
+      newRecord.goingInTime = inStatus === 'Present' ? format(time, 'h:mm a') : null;
     } else { // type === 'out'
-      dataToUpdate.goingOutStatus = outStatus;
-      dataToUpdate.goingOutTime = outStatus === 'Present' ? format(time, 'h:mm a') : null;
+      newRecord.goingOutStatus = outStatus;
+      newRecord.goingOutTime = outStatus === 'Present' ? format(time, 'h:mm a') : null;
     }
+  
+    // Combine reasons
+    const inReasonText = currentInStatus === 'Other' ? inReason : (currentInStatus !== 'Present' ? currentInStatus : null);
+    const outReasonText = currentOutStatus === 'Other' ? outReason : (currentOutStatus !== 'Present' ? currentOutStatus : null);
     
-    let combinedReason: string | null = null;
-    const finalInReasonText = currentInStatus === 'Other' ? currentInReason : (currentInStatus !== 'Present' ? currentInStatus : null);
-    const finalOutReasonText = currentOutStatus === 'Other' ? currentOutReason : (currentOutStatus !== 'Present' ? currentOutStatus : null);
-
-    let inPart = '';
-    let outPart = '';
-
-    if (finalInReasonText) {
-        inPart = `In: ${finalInReasonText}`;
-    }
-    if (finalOutReasonText) {
-        outPart = `Out: ${finalOutReasonText}`;
-    }
-
-    if (inPart && outPart) {
-        combinedReason = `${inPart}, ${outPart}`;
-    } else if (inPart) {
-        combinedReason = inPart;
-    } else if (outPart) {
-        combinedReason = outPart;
-    }
-    
-    dataToUpdate.reason = combinedReason;
-    
+    let combinedReason = '';
+    if (inReasonText) combinedReason += `In: ${inReasonText}`;
+    if (outReasonText) combinedReason += `${inReasonText ? ', ' : ''}Out: ${outReasonText}`;
+  
+    newRecord.reason = combinedReason || null;
+  
+    // Construct the final object, ensuring no undefined fields
     const finalData: AttendanceRecord = {
-      id: dataToUpdate.id || recordId,
-      userId: dataToUpdate.userId || userId,
-      date: dataToUpdate.date || todayDateStr,
-      goingInStatus: currentInStatus,
-      goingInTime: type === 'in' ? (inStatus === 'Present' ? format(time, 'h:mm a') : null) : todayRecord?.goingInTime,
-      goingOutStatus: currentOutStatus,
-      goingOutTime: type === 'out' ? (outStatus === 'Present' ? format(time, 'h:mm a') : null) : todayRecord?.goingOutTime,
-      reason: dataToUpdate.reason || null,
+      id: newRecord.id,
+      userId: newRecord.userId,
+      date: newRecord.date,
+      goingInStatus: newRecord.goingInStatus || 'Present',
+      goingInTime: newRecord.goingInTime ?? null, // Ensure it's null, not undefined
+      goingOutStatus: newRecord.goingOutStatus || 'Present',
+      goingOutTime: newRecord.goingOutTime ?? null, // Ensure it's null, not undefined
+      reason: newRecord.reason,
     };
-
+  
     setDocumentNonBlocking(docRef, finalData, { merge: true });
-
+  
     toast({
       title: `Status Saved: ${type === 'in' ? finalData.goingInStatus : finalData.goingOutStatus}`,
       description: `Your ${type === 'in' ? 'Going In' : 'Going Out'} status has been updated.`,
