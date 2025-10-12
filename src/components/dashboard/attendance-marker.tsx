@@ -45,6 +45,8 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
   }, [todayRecord]);
 
   const handleSave = (type: 'in' | 'out') => {
+    if (!firestore || !userId) return;
+
     const status = type === 'in' ? inStatus : outStatus;
     const reason = type === 'in' ? inReason : outReason;
     const time = status === 'Present' ? format(new Date(), 'h:mm a') : null;
@@ -52,14 +54,47 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
     const todayDateStr = format(new Date(), 'yyyy-MM-dd');
     const recordId = todayRecord?.id || `rec_${format(new Date(), 'yyyyMMdd')}`;
     const docRef = doc(firestore, 'users', userId, 'attendanceRecords', recordId);
+    
+    let reasonToSave: string | null;
+    if (status !== 'Present') {
+      reasonToSave = reason;
+    } else {
+      reasonToSave = todayRecord?.reason || null;
+    }
 
-    const dataToUpdate: Partial<AttendanceRecord> = {
+
+    const baseData = {
+      ...todayRecord,
+      id: recordId,
       date: todayDateStr,
-      ...(type === 'in' && { goingInStatus: status, goingInTime: time, reason: status !== 'Present' ? reason : todayRecord?.reason }),
-      ...(type === 'out' && { goingOutStatus: status, goingOutTime: time, reason: status !== 'Present' ? reason : todayRecord?.reason }),
+      userId: userId,
     };
 
-    setDocumentNonBlocking(docRef, dataToUpdate, { merge: true });
+    const dataToUpdate: Partial<AttendanceRecord> = {
+        ...baseData,
+        ...(type === 'in' && { 
+            goingInStatus: status, 
+            goingInTime: time,
+        }),
+        ...(type === 'out' && { 
+            goingOutStatus: status, 
+            goingOutTime: time,
+        }),
+        reason: reasonToSave,
+    };
+    
+    // Ensure all fields are defined, replacing undefined with null
+    const finalData: AttendanceRecord = {
+      id: dataToUpdate.id || recordId,
+      date: dataToUpdate.date || todayDateStr,
+      goingInStatus: dataToUpdate.goingInStatus || 'Present',
+      goingInTime: dataToUpdate.goingInTime || null,
+      goingOutStatus: dataToUpdate.goingOutStatus || 'Present',
+      goingOutTime: dataToUpdate.goingOutTime || null,
+      reason: dataToUpdate.reason || null
+    }
+
+    setDocumentNonBlocking(docRef, finalData, { merge: true });
 
     if (status === 'Present') {
        toast({
@@ -131,7 +166,7 @@ export function AttendanceMarker({ todayRecord, userId }: AttendanceMarkerProps)
           </>
         )}
         
-        {(isDirty || !todayRecord) && (
+        {(isDirty || !recordedStatus) && (
           <Button onClick={() => handleSave(type)} className="w-full md:w-auto">
             <Save className="mr-2 h-4 w-4" />
             Save
