@@ -34,13 +34,14 @@ export default function DashboardLayout({
   const router = useRouter();
   const pathname = usePathname();
 
-  // Check if the current user is an admin
   const adminDocRef = useMemoFirebase(() => {
     if (!firestore || !user) return null;
     return doc(firestore, 'admins', user.uid);
   }, [firestore, user]);
   const { data: adminDoc, isLoading: isAdminLoading } = useDoc(adminDocRef);
+
   const isAdmin = adminDoc?.isAdmin === true;
+  const isLoading = isUserLoading || isAdminLoading;
 
   useEffect(() => {
     if (!isUserLoading && !user) {
@@ -54,7 +55,7 @@ export default function DashboardLayout({
     router.push('/login');
   };
   
-  if (isUserLoading || isAdminLoading) {
+  if (isLoading) {
     return (
         <div className="flex min-h-screen items-center justify-center bg-background">
             <Loader className="animate-spin" />
