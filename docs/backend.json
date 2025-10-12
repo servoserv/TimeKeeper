@@ -1,0 +1,134 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user within the attendance tracking system.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the User entity."
+        },
+        "username": {
+          "type": "string",
+          "description": "The user's username for login purposes."
+        },
+        "email": {
+          "type": "string",
+          "description": "The user's email address.",
+          "format": "email"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "The user's full name."
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "email",
+        "fullName"
+      ]
+    },
+    "AttendanceRecord": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "AttendanceRecord",
+      "type": "object",
+      "description": "Represents a single attendance record for a user on a specific date.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the AttendanceRecord entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the User. (Relationship: User 1:N AttendanceRecord)"
+        },
+        "date": {
+          "type": "string",
+          "description": "The date of the attendance record.",
+          "format": "date-time"
+        },
+        "goingInStatus": {
+          "type": "string",
+          "description": "The status of the 'going in' attendance (e.g., Present, Absent, Holiday)."
+        },
+        "goingInTime": {
+          "type": "string",
+          "description": "The timestamp for the 'going in' attendance.",
+          "format": "date-time"
+        },
+        "goingOutStatus": {
+          "type": "string",
+          "description": "The status of the 'going out' attendance (e.g., Present, Absent, Holiday)."
+        },
+        "goingOutTime": {
+          "type": "string",
+          "description": "The timestamp for the 'going out' attendance.",
+          "format": "date-time"
+        },
+        "reason": {
+          "type": "string",
+          "description": "The reason for the attendance status (if applicable)."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "date",
+        "goingInStatus",
+        "goingInTime",
+        "goingOutStatus",
+        "goingOutTime"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profile information. Accessible only by the user with matching {userId}.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user, matching their Firebase Auth UID."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/attendanceRecords/{recordId}",
+        "definition": {
+          "entityName": "AttendanceRecord",
+          "schema": {
+            "$ref": "#/backend/entities/AttendanceRecord"
+          },
+          "description": "Stores attendance records for a specific user. Accessible only by the user with matching {userId}.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user, matching their Firebase Auth UID."
+            },
+            {
+              "name": "recordId",
+              "description": "The unique identifier of the attendance record."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure is designed to prioritize authorization independence, clarity, and scalability for the TimeKeeper attendance tracking system. It leverages structural segregation and denormalization to ensure secure and efficient data access. All personal user data is stored under the `/users/{userId}` path which can only be accessed by the corresponding user, thus ensuring data privacy. Attendance records, stored as subcollections under each user, are secured via path-based rules, linking attendance records to their respective user.\n\n**Authorization Independence:**\n\n*   Attendance records are stored in subcollections under each user document (`/users/{userId}/attendanceRecords/{recordId}`). This structure inherently ties attendance records to their owner and eliminates the need for complex `get()` calls to determine ownership.\n\n*   The userId is automatically populated when a new attendance record is written by the user. The rule will check that the `request.auth.uid` matches the `userId` to ensure the user has write access.\n\n**Structural Segregation:**\n\n*   User profiles and attendance records are kept in separate collections to maintain a homogeneous security posture. User profiles are stored under `/users/{userId}` and attendance records are nested as subcollections: `/users/{userId}/attendanceRecords/{recordId}`.\n\n**QAPs (Rules are not Filters):**\n\n*   The chosen structure supports secure `list` operations. List operations on `/users/{userId}/attendanceRecords` can be secured by checking `request.auth.uid == userId` to ensure that users can only access their own attendance records.\n\n*   The structure enables secure reads/writes by ensuring that the logged-in user (`request.auth.uid`) matches the `{userId}` path parameter."
+  }
+}

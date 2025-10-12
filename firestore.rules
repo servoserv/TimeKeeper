@@ -1,0 +1,107 @@
+/**
+ * @file Firebase Security Rules for TimeKeeper application.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a strict user-ownership model.  Each user can only access their own profile data and attendance records. No global roles or shared access is implemented.
+ *
+ * Data Structure:
+ * User profiles are stored in `/users/{userId}`.
+ * Attendance records are stored as subcollections under each user: `/users/{userId}/attendanceRecords/{recordId}`.
+ *
+ * Key Security Decisions:
+ * - Users can only create, read, update, and delete their own user document.
+ * - Users can only create, read, update, and delete their own attendance records.
+ * - Listing other users is disallowed.
+ * - Data required for authorization is denormalized directly on the documents.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * @description Enforces user-ownership for user profiles. Only the user with the matching ID can access their own profile.
+     * @path /users/{userId}
+     * @allow (create) User with ID 'user123' creates their own profile. request.auth.uid == 'user123' and request.resource.data.id == 'user123'
+     * @allow (get) User with ID 'user123' reads their own profile. request.auth.uid == 'user123'
+     * @allow (update) User with ID 'user123' updates their own profile. request.auth.uid == 'user123'
+     * @allow (delete) User with ID 'user123' deletes their own profile. request.auth.uid == 'user123'
+     * @deny (create) User with ID 'user456' tries to create a profile for 'user123'. request.auth.uid == 'user456', but {userId} in path is 'user123'.
+     * @deny (get) User with ID 'user456' tries to read the profile of 'user123'. request.auth.uid == 'user456', but {userId} in path is 'user123'.
+     * @deny (update) User with ID 'user456' tries to update the profile of 'user123'. request.auth.uid == 'user456', but {userId} in path is 'user123'.
+     * @deny (delete) User with ID 'user456' tries to delete the profile of 'user123'. request.auth.uid == 'user456', but {userId} in path is 'user123'.
+     * @principle Enforces document ownership for all operations on user profiles.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isSelfCreation(userId) && isValidUserCreation();
+      allow update: if isExistingOwner(userId) && isUserIdNotChanged(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Enforces user-ownership for attendance records. Only the user with the matching ID can access their own attendance records.
+     * @path /users/{userId}/attendanceRecords/{recordId}
+     * @allow (create) User with ID 'user123' creates an attendance record for themselves. request.auth.uid == 'user123' and request.resource.data.userId == 'user123'
+     * @allow (get) User with ID 'user123' reads their own attendance record. request.auth.uid == 'user123'
+     * @allow (update) User with ID 'user123' updates their own attendance record. request.auth.uid == 'user123'
+     * @allow (delete) User with ID 'user123' deletes their own attendance record. request.auth.uid == 'user123'
+     * @deny (create) User with ID 'user456' tries to create an attendance record for 'user123'. request.auth.uid == 'user456', but {userId} in path is 'user123'.
+     * @deny (get) User with ID 'user456' tries to read the attendance record of 'user123'. request.auth.uid == 'user456', but {userId} in path is 'user123'.
+     * @deny (update) User with ID 'user456' tries to update the attendance record of 'user123'. request.auth.uid == 'user456', but {userId} in path is 'user123'.
+     * @deny (delete) User with ID 'user456' tries to delete the attendance record of 'user123'. request.auth.uid == 'user456', but {userId} in path is 'user123'.
+     * @principle Enforces document ownership for all operations on attendance records.
+     */
+    match /users/{userId}/attendanceRecords/{recordId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidAttendanceRecordCreation(userId);
+      allow update: if isExistingOwner(userId) && isAttendanceRecordUserIdNotChanged(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+
+    // --- Helper functions ---
+
+    // Checks if the user is signed in
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Checks if the authenticated user's ID matches the provided userId.
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Checks if the authenticated user's ID matches the provided userId for self-creation.
+    function isSelfCreation(userId) {
+      return isSignedIn() && request.auth.uid == userId && request.resource.data.id == userId;
+    }
+
+    //Combine the ownership check with the existence check
+    function isExistingOwner(userId) {
+      return isOwner(userId) && exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // Validates that the user ID is not changed on update.
+    function isUserIdNotChanged(userId) {
+      return request.resource.data.id == resource.data.id;
+    }
+
+    // Validates that the attendance record's user ID is not changed on update.
+    function isAttendanceRecordUserIdNotChanged(userId) {
+      return request.resource.data.userId == resource.data.userId;
+    }
+
+    //No schema validation done here in order to allow for rapid iteration
+
+    //For user creation, no schema validation done
+    function isValidUserCreation() {
+        return true;
+    }
+
+    //For attendance creation, no schema validation done, but userId must match path
+    function isValidAttendanceRecordCreation(userId) {
+      return request.resource.data.userId == userId;
+    }
+  }
+}
