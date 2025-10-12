@@ -1,0 +1,16 @@
+<svg
+  width="120"
+  height="30"
+  viewBox="0 0 120 30"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <style>
+    .text {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 24px;
+      fill: #29ABE2;
+      font-weight: bold;
+    }
+  </style>
+  <text x="0" y="22" class="text">TimeKeeper</text>
+</svg>
