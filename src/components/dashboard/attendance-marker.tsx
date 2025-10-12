@@ -33,22 +33,21 @@ export function AttendanceMarker({ todayRecord }: AttendanceMarkerProps) {
   const [inReason, setInReason] = useState(todayRecord?.reason || '');
   const [outReason, setOutReason] = useState(todayRecord?.reason || '');
   
-  const handleMarkAttendance = (type: 'in' | 'out') => {
+  const handleSave = (type: 'in' | 'out') => {
     const status = type === 'in' ? inStatus : outStatus;
     const time = format(new Date(), 'h:mm a');
-    
-    toast({
-      title: `Attendance Marked: ${status}`,
-      description: `Your ${type === 'in' ? 'Going In' : 'Going Out'} time has been recorded as ${time}.`,
-    });
-  };
 
-  const handleSaveStatus = (type: 'in' | 'out') => {
-    const status = type === 'in' ? inStatus : outStatus;
-    toast({
-      title: `Status Saved: ${status}`,
-      description: `Your ${type === 'in' ? 'Going In' : 'Going Out'} status has been updated.`,
-    });
+    if (status === 'Present') {
+       toast({
+        title: `Attendance Marked: Present`,
+        description: `Your ${type === 'in' ? 'Going In' : 'Going Out'} time has been recorded as ${time}.`,
+      });
+    } else {
+      toast({
+        title: `Status Saved: ${status}`,
+        description: `Your ${type === 'in' ? 'Going In' : 'Going Out'} status has been updated.`,
+      });
+    }
   };
 
   const renderAttendanceSection = (
@@ -61,6 +60,7 @@ export function AttendanceMarker({ todayRecord }: AttendanceMarkerProps) {
     recordedStatus: AttendanceStatus
   ) => {
     const isMarked = recordedTime && recordedStatus === 'Present';
+    const isDirty = status !== recordedStatus;
 
     return (
       <div className="space-y-4 rounded-lg border p-4">
@@ -101,20 +101,13 @@ export function AttendanceMarker({ todayRecord }: AttendanceMarkerProps) {
         )}
         
         {recordedStatus !== 'Present' && !isMarked && (
-             <div className="text-sm text-muted-foreground p-2 bg-muted/50 rounded-md">Status: <span className="font-semibold">{recordedStatus}</span></div>
+             <div className="text-sm text-muted-foreground p-2 bg-muted/50 rounded-md">Current Status: <span className="font-semibold">{recordedStatus}</span></div>
         )}
 
-        {!isMarked && status === 'Present' && recordedStatus === 'Present' && (
-          <Button onClick={() => handleMarkAttendance(type)} className="w-full md:w-auto">
+        {(!isMarked || isDirty) && (
+          <Button onClick={() => handleSave(type)} className="w-full md:w-auto">
             <Save className="mr-2 h-4 w-4" />
-            Mark {type === 'in' ? 'Going In' : 'Going Out'}
-          </Button>
-        )}
-
-        {!isMarked && status !== 'Present' && (
-          <Button onClick={() => handleSaveStatus(type)} className="w-full md:w-auto" variant="secondary">
-            <Save className="mr-2 h-4 w-4" />
-            Save Changes
+            Save
           </Button>
         )}
       </div>
